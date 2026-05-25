@@ -1,0 +1,51 @@
+version: "3.9"
+
+# One-command startup: docker-compose up --build
+# Requires a .env file with OPENAI_API_KEY=sk-...
+
+services:
+
+  # ── FastAPI backend ────────────────────��───────────��─────────────────────────
+  backend:
+    build:
+      context: ./backend
+      dockerfile: Dockerfile
+    container_name: resume-backend
+    ports:
+      - "8000:8000"
+    env_file:
+      - .env
+    environment:
+      - DATABASE_URL=sqlite:////data/resumes.db
+    volumes:
+      - ./backend:/app          # live code reload
+      - resume_data:/data       # persistent SQLite database
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:8000/health')"]
+      interval: 20s
+      timeout: 5s
+      retries: 5
+      start_period: 15s
+
+  # ── React / Vite frontend ────────────────────────────────────────────────────
+  frontend:
+    build:
+      context: ./frontend
+      dockerfile: Dockerfile.dev
+    container_name: resume-frontend
+    ports:
+      - "5173:5173"
+    environment:
+      # Browser-facing URL — must be reachable from the host machine, not the Docker network
+      - VITE_API_URL=http://localhost:8000
+    volumes:
+      - ./frontend:/app         # hot reload
+      - /app/node_modules       # keep container's node_modules isolated
+    depends_on:
+      backend:
+        condition: service_healthy
+    restart: unless-stopped
+
+volumes:
+  resume_data:
